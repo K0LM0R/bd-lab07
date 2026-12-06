@@ -1,0 +1,33 @@
+<!DOCTYPE html><html lang="uk"><head><meta charset="utf-8"><title>Блог на MongoDB</title>
+<style>body{font-family:Segoe UI,Arial,sans-serif;max-width:980px;margin:20px auto;padding:0 12px;background:#f5f6fa;color:#222}
+h1{color:#1b6b3a}.card{background:#fff;border-radius:8px;padding:12px 16px;margin:10px 0;box-shadow:0 1px 3px #0002;cursor:pointer}
+.tag{background:#e0f0e6;color:#1b6b3a;border-radius:10px;padding:1px 8px;margin-right:4px;font-size:12px}
+input,textarea,button,select{padding:6px 10px;margin:3px 0;font:inherit}button{background:#1b6b3a;color:#fff;border:0;border-radius:5px;cursor:pointer}
+.row{display:flex;gap:8px;flex-wrap:wrap}.muted{color:#777;font-size:13px}nav button{margin-right:6px}</style></head><body>
+<h1>📝 Блог на MongoDB</h1>
+<nav><button onclick="show('list')">Статті</button><button onclick="show('add')">Нова стаття</button><button onclick="show('mod');loadMod()">Модерація</button><button onclick="show('stats');loadStats()">Статистика</button></nav>
+<div id="list"><div class="row"><input id="q" placeholder="Пошук за назвою і змістом"><input id="tags" placeholder="Теги через кому (усі)"><button onclick="load(1)">Знайти</button></div>
+<div id="items"></div><div id="pager"></div><div id="detail"></div></div>
+<div id="add" hidden><h3>Додати статтю</h3><input id="f_title" placeholder="Заголовок (мін. 5 символів)" style="width:100%"><br>
+<select id="f_cat"><option>Технології</option><option>Наука</option><option>Книги</option><option>Освіта</option></select><input id="f_tags" placeholder="теги через кому"><br>
+<textarea id="f_content" rows="6" style="width:100%" placeholder="Текст статті"></textarea><br><button onclick="addPost()">Опублікувати</button> <span id="f_msg"></span></div>
+<div id="mod" hidden><h3>Модерація коментарів</h3><div id="modlist"></div></div>
+<div id="stats" hidden><h3>Статистика</h3><pre id="statbox"></pre></div>
+<script>
+const $=id=>document.getElementById(id);const j=async(u,o)=>(await fetch(u,o)).json();
+const post=(u,b)=>j(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+function show(n){['list','add','mod','stats'].forEach(x=>$(x).hidden=x!==n)}
+async function load(p=1){const r=await j(`/api/posts?page=${p}&q=${encodeURIComponent($('q').value)}&tags=${encodeURIComponent($('tags').value.replace(/\s/g,''))}`);
+$('items').innerHTML=r.items.map(i=>`<div class="card" onclick="open1('${i._id}')"><b>${i.title}</b><div class="muted">${i.author} · ${i.category} · ${new Date(i.created_at).toLocaleDateString('uk')} · 👁 ${i.views} · 👍 ${i.likes} · 👎 ${i.dislikes} · 💬 ${i.comments_count}</div>${(i.tags||[]).map(t=>`<span class=tag>${t}</span>`).join('')}</div>`).join('')||'<p>Нічого не знайдено</p>';
+$('pager').innerHTML=`Знайдено: ${r.total}. Сторінка ${r.page} із ${r.pages} `+(r.page>1?`<button onclick="load(${r.page-1})">←</button> `:'')+(r.page<r.pages?`<button onclick="load(${r.page+1})">→</button>`:'')}
+async function open1(id){const p=await j('/api/posts/'+id);$('detail').innerHTML=`<div class="card" style="cursor:default"><h2>${p.title}</h2><p>${p.content}</p><div class="muted">👁 ${p.views}</div>
+<button onclick="vote('${id}','like')">👍 ${p.likes}</button> <button onclick="vote('${id}','dislike')">👎 ${p.dislikes}</button><h4>Коментарі (схвалені)</h4>${p.comments.map(c=>`<p><b>${c.user}</b>: ${c.text}</p>`).join('')||'<p class=muted>немає</p>'}
+<input id="ct" placeholder="Ваш коментар"><button onclick="addC('${id}')">Надіслати на модерацію</button></div>`;$('detail').scrollIntoView()}
+async function vote(id,t){await post(`/api/posts/${id}/vote`,{type:t});open1(id);load()}
+async function addC(id){await post(`/api/posts/${id}/comments`,{text:$('ct').value});alert('Коментар очікує модерації');open1(id)}
+async function addPost(){const r=await post('/api/posts',{title:$('f_title').value,content:$('f_content').value,category:$('f_cat').value,tags:$('f_tags').value.split(',').map(s=>s.trim())});
+$('f_msg').textContent=r.id?'✅ Статтю створено':'❌ '+r.error;if(r.id){load();}}
+async function loadMod(){const r=await j('/api/moderation');$('modlist').innerHTML=r.map(m=>`<div class="card" style="cursor:default"><b>${m.post}</b><p>${m.comment.text}</p><button onclick="moder('${m._id}',${m.idx},'approved')">Схвалити</button> <button style="background:#b33" onclick="moder('${m._id}',${m.idx},'rejected')">Відхилити</button></div>`).join('')||'Немає коментарів на перевірці'}
+async function moder(id,idx,s){await post('/api/moderation',{id,idx,status:s});loadMod()}
+async function loadStats(){const s=await j('/api/stats');$('statbox').textContent='Топ авторів:\n'+s.topAuthors.map(a=>` ${a.author}: ${a.posts}`).join('\n')+'\n\nКатегорії:\n'+s.topCategories.map(a=>` ${a._id}: ${a.posts}`).join('\n')+`\n\nКоментарі: всього ${s.comments.total}, у середньому ${s.comments.avg.toFixed(1)} на пост`}
+load();</script></body></html>
